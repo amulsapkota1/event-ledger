@@ -1,0 +1,35 @@
+# Event Ledger: two independent services, each with its own in-memory
+# database. The gateway reaches the account service by service name on
+# the compose network; only the two published ports are exposed to the
+# host (the account service is published for demo convenience — drop
+# its `ports` section to make it truly internal).
+services:
+  account-service:
+    build: ./account_service
+    ports:
+      - "8001:8001"
+    healthcheck:
+      # python stdlib probe: curl isn't installed in slim images
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=2)"]
+      interval: 30s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  gateway:
+    build: ./gateway
+    ports:
+      - "8000:8000"
+    environment:
+      ACCOUNT_SERVICE_URL: http://account-service:8001
+    depends_on:
+      account-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 30s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
