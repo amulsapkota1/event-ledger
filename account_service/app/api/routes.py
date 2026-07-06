@@ -63,3 +63,8 @@ def health(request: Request):
         "service": "account-service",
         "database": "up" if db_ok else "down",
     }
+
+
+@router.get("/metrics")
+def metrics(request: Request):
+    return {"requests": request.app.state.metrics.snapshot()}

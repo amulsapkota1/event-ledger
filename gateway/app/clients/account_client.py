@@ -5,11 +5,15 @@ wire format. The service layer sees plain method calls and typed
 exceptions. Resiliency (timeout/retry/circuit breaker) will wrap this
 in one place — here — without touching business logic.
 """
+import logging
 from decimal import Decimal
 
 import httpx
 
 from ..domain import EventRecord
+from ..observability import TRACE_HEADER, trace_id_var
+
+logger = logging.getLogger("account_client")
 
 
 class AccountServiceUnavailable(Exception):
@@ -58,10 +62,15 @@ class AccountServiceClient:
             return False
 
     def _request(self, method: str, url: str, **kwargs) -> httpx.Response:
+        # Propagate the current request's trace id so the Account Service
+        # logs the same id — one traceable path across both services.
+        headers = {TRACE_HEADER: trace_id_var.get()}
         try:
-            resp = self._client.request(method, url, **kwargs)
+            resp = self._client.request(method, url, headers=headers, **kwargs)
         except httpx.HTTPError as exc:
+            logger.warning("account-service call failed: %s %s (%s)", method, url, exc)
             raise AccountServiceUnavailable(str(exc)) from exc
         if resp.status_code >= 500:
+            logger.warning("account-service returned %s for %s %s", resp.status_code, method, url)
             raise AccountServiceUnavailable(f"{url} returned {resp.status_code}")
         return resp
