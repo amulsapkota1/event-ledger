@@ -13,13 +13,14 @@ event_id dedupe means the double call in step 2 did not double-apply.
 """
 from decimal import Decimal
 
-from ..clients.account_client import AccountServiceClient
 from ..domain import EventRecord
 from ..repository.events import EventRepository
 
 
 class EventService:
-    def __init__(self, repository: EventRepository, account_client: AccountServiceClient):
+    # account_client is duck-typed: the plain AccountServiceClient, the
+    # ResilientAccountClient wrapper, or a test stub all fit.
+    def __init__(self, repository: EventRepository, account_client):
         self._repo = repository
         self._accounts = account_client
 

@@ -59,6 +59,7 @@ def health(request: Request):
         "service": "gateway",
         "database": "up" if db_ok else "down",
         "accountService": "up" if downstream_ok else "down",
+        "circuitBreaker": request.app.state.breaker.state,
     }
 
 

@@ -15,23 +15,36 @@ from .clients.account_client import (
     AccountServiceProtocolError,
     AccountServiceUnavailable,
 )
+from .clients.resilience import CircuitBreaker, ResilientAccountClient
 from .observability import RequestContextMiddleware, RequestMetrics, configure_logging
 from .repository.events import EventRepository
 from .services.events import EventService
 
 
 def create_app(
-    db_path: str | None = None, account_service_url: str | None = None
+    db_path: str | None = None,
+    account_service_url: str | None = None,
+    account_client=None,  # test seam: inject a stub/fake client
+    breaker: CircuitBreaker | None = None,
 ) -> FastAPI:
     configure_logging("gateway")
     repository = EventRepository(db_path or os.getenv("DB_PATH", ":memory:"))
-    client = AccountServiceClient(
-        account_service_url
-        or os.getenv("ACCOUNT_SERVICE_URL", "http://localhost:8001")
+    breaker = breaker or CircuitBreaker(
+        failure_threshold=int(os.getenv("CB_FAILURE_THRESHOLD", "5")),
+        reset_timeout=float(os.getenv("CB_RESET_SECONDS", "30")),
     )
+    if account_client is None:
+        account_client = ResilientAccountClient(
+            AccountServiceClient(
+                account_service_url
+                or os.getenv("ACCOUNT_SERVICE_URL", "http://localhost:8001")
+            ),
+            breaker,
+        )
     metrics = RequestMetrics()
     app = FastAPI(title="Event Gateway")
-    app.state.event_service = EventService(repository, client)
+    app.state.event_service = EventService(repository, account_client)
+    app.state.breaker = breaker
     app.state.metrics = metrics
     app.add_middleware(RequestContextMiddleware, metrics=metrics)
     app.include_router(router)
