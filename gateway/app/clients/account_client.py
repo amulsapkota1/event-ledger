@@ -25,10 +25,13 @@ class AccountServiceProtocolError(Exception):
 
 
 class AccountServiceClient:
-    def __init__(self, base_url: str, timeout: float = 2.0):
+    def __init__(self, base_url: str, timeout: float = 2.0, transport=None):
         # trust_env=False: internal service calls must not be rerouted by
         # ambient proxy settings (HTTP_PROXY etc.) — a classic prod footgun.
-        self._client = httpx.Client(base_url=base_url, timeout=timeout, trust_env=False)
+        # `transport` is a test seam (httpx.MockTransport) — None in prod.
+        self._client = httpx.Client(
+            base_url=base_url, timeout=timeout, trust_env=False, transport=transport
+        )
 
     def apply_transaction(self, event: EventRecord) -> None:
         resp = self._request(
