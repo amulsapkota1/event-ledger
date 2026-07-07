@@ -96,9 +96,11 @@ def test_health(client):
     assert body["database"] == "up"
 
 
-def test_metrics_counts_requests(client):
+def test_metrics_prometheus_format(client):
     client.get("/accounts/acct-1/balance")
     client.get("/accounts/acct-1/balance")
-    rows = client.get("/metrics").json()["requests"]
-    balance_row = next(r for r in rows if r["route"] == "/accounts/{account_id}/balance")
-    assert balance_row["count"] == 2
+    resp = client.get("/metrics")
+    assert resp.headers["content-type"].startswith("text/plain")
+    assert "# TYPE http_requests_total counter" in resp.text
+    assert ('http_requests_total{method="GET",'
+            'route="/accounts/{account_id}/balance",status="200"} 2') in resp.text

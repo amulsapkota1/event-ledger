@@ -1,6 +1,7 @@
 """HTTP layer for the Gateway. Routes stay thin; error translation for
 Account Service failures lives in main.py's exception handlers."""
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi.responses import PlainTextResponse
 
 from ..domain import EventRecord
 from ..services.events import EventService
@@ -65,4 +66,7 @@ def health(request: Request):
 
 @router.get("/metrics")
 def metrics(request: Request):
-    return {"requests": request.app.state.metrics.snapshot()}
+    return PlainTextResponse(
+        request.app.state.metrics.to_prometheus(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )

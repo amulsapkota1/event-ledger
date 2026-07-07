@@ -3,6 +3,7 @@
 No business logic here — routes should read like a table of contents.
 """
 from fastapi import APIRouter, Request, Response, status
+from fastapi.responses import PlainTextResponse
 
 from ..domain import Transaction
 from ..services.accounts import AccountService
@@ -67,4 +68,7 @@ def health(request: Request):
 
 @router.get("/metrics")
 def metrics(request: Request):
-    return {"requests": request.app.state.metrics.snapshot()}
+    return PlainTextResponse(
+        request.app.state.metrics.to_prometheus(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )

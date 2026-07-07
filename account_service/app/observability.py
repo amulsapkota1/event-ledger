@@ -87,6 +87,19 @@ class RequestMetrics:
                 for (m, r, s), c in sorted(self._counts.items())
             ]
 
+    def to_prometheus(self) -> str:
+        """Render counters in the Prometheus exposition text format, so a
+        Prometheus server can scrape /metrics directly."""
+        lines = [
+            "# HELP http_requests_total Total HTTP requests by method, route, and status.",
+            "# TYPE http_requests_total counter",
+        ]
+        for row in self.snapshot():
+            lines.append(
+                'http_requests_total{{method="{method}",route="{route}",status="{status}"}} {count}'.format(**row)
+            )
+        return "\n".join(lines) + "\n"
+
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
     """Adopts (or creates) the trace id, emits one structured access-log
