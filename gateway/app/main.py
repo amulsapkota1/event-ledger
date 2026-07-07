@@ -17,6 +17,7 @@ from .clients.account_client import (
 )
 from .clients.resilience import CircuitBreaker, ResilientAccountClient
 from .observability import RequestContextMiddleware, RequestMetrics, configure_logging
+from .ratelimit import RateLimitMiddleware, TokenBucket
 from .repository.events import EventRepository
 from .services.events import EventService
 
@@ -26,6 +27,7 @@ def create_app(
     account_service_url: str | None = None,
     account_client=None,  # test seam: inject a stub/fake client
     breaker: CircuitBreaker | None = None,
+    rate_bucket: TokenBucket | None = None,  # test seam: tiny bucket
 ) -> FastAPI:
     configure_logging("gateway")
     repository = EventRepository(db_path or os.getenv("DB_PATH", ":memory:"))
@@ -46,6 +48,17 @@ def create_app(
     app.state.event_service = EventService(repository, account_client)
     app.state.breaker = breaker
     app.state.metrics = metrics
+    # Middleware order (outermost first at runtime): RequestContext wraps
+    # RateLimit, so throttled 429s still get a trace id, a log line, and
+    # a metrics entry.
+    app.add_middleware(
+        RateLimitMiddleware,
+        bucket=rate_bucket
+        or TokenBucket(
+            capacity=int(os.getenv("RATE_LIMIT_BURST", "100")),
+            refill_per_sec=float(os.getenv("RATE_LIMIT_RPS", "50")),
+        ),
+    )
     app.add_middleware(RequestContextMiddleware, metrics=metrics)
     app.include_router(router)
 
